@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Midnight countdown clock</title>
-<meta name="claude:search" content="A world clock that counts down the last minute of the day in any time zone. Pick a zone, choose how many seconds to sound before or after midnight, and choose a sound such as pips, bells or ticks. Large round 60-second dial on a deep teal ground that turns coral at midnight. Also a New Year countdown, time signal, or midnight chimes clock.">
+<meta name="claude:search" content="A world clock that counts down the last minute of the day in any time zone. Pick a zone, choose how many seconds to sound before or after midnight, and choose a sound such as pips, bells or ticks. Large round 60-second dial on a deep teal ground that turns coral at midnight. Optional city photo backgrounds, a crowd countdown, tower bells, fireworks, confetti, cheers and applause. Also a New Year countdown, time signal, or midnight chimes clock.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -57,9 +57,22 @@ input[type=text],input[type=search],select{width:100%;min-height:46px;font-size:
 .custom{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.custom button{grid-column:1/-1}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){body{transition:none}}
+.wrap{position:relative;z-index:2}
+#scene,#sky{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;pointer-events:none}
+#scene{z-index:0;background:var(--bg) center/cover no-repeat;opacity:0;transition:opacity .6s}#scene::after{content:"";position:absolute;inset:0;background:rgba(3,20,26,.2)}
+#sky{z-index:1}
+body.photo #scene{opacity:1}
+body.photo .dial::before{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(3,20,26,.68)}
+body.photo .dial svg{position:relative}body.photo{--off:#6f9b9d;--soft:#d3e6e4}
+body.photo #status{background:rgba(3,20,26,.7);border-radius:10px;padding:4px 10px}
+body.photo .side{background:rgba(5,44,50,.93);border-radius:20px;padding:0 16px 18px}
+@media(max-width:819px) and (min-height:640px){body.photo .face{min-height:calc(100vh - 40px);min-height:calc(100svh - 40px);display:flex;flex-direction:column;justify-content:flex-end}body.photo .dial{margin:0 auto;width:min(100%,46vh)}}
+#big.year{font-size:30cqw}
+.credit{font-size:14px;color:var(--soft)}.credit a{color:inherit}summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
 </style>
 </head>
 <body>
+<div id="scene" aria-hidden="true"></div><canvas id="sky" aria-hidden="true"></canvas>
 <div class="wrap">
   <main class="face">
     <div class="dial">
@@ -69,7 +82,12 @@ input[type=text],input[type=search],select{width:100%;min-height:46px;font-size:
     <div class="acts"><button id="sound" class="main">Turn on sound</button><button id="rehearse">Rehearse</button></div>
     <p id="status" role="status"></p>
   </main>
-  <div>
+  <div class="side">
+    <section>
+      <h2>Celebrate like</h2>
+      <div class="set seg" id="cities"></div>
+      <p class="note">Sets the zone, background, sounds and effects in one tap. Change anything below.</p>
+    </section>
     <section>
       <div class="head"><h2>Time zones</h2><button id="addBtn" aria-expanded="false">Add zone</button></div>
       <div id="add" hidden>
@@ -88,9 +106,16 @@ input[type=text],input[type=search],select{width:100%;min-height:46px;font-size:
       <h2>Countdown sounds</h2>
       <div class="set"><span>When to sound</span><div class="seg" id="when"></div></div>
       <div class="set"><span>Seconds, one sound each</span><div class="step"><button id="less" aria-label="Fewer seconds">−</button><span class="num" id="n"></span><button id="more" aria-label="More seconds">+</button><button data-n="5">5</button><button data-n="10">10</button><button data-n="12">12</button></div><p class="note" id="explain"></p></div>
+      <div class="set" id="gapRow"><span>Pace after midnight</span><div class="seg" id="gap"></div></div>
       <label class="check" id="markRow"><input type="checkbox" id="mark">Also sound at midnight itself</label>
       <div class="set"><span>Sound</span><div class="seg" id="kinds"></div></div>
       <div class="set"><label for="vol">Volume</label><input type="range" id="vol" min="0" max="1" step="0.05"></div>
+    </section>
+    <section>
+      <h2>Celebration</h2>
+      <div class="set"><span>When the countdown is over</span><div class="seg" id="fx"></div><p class="note">Pick any mix. The crowd wish only plays on 1 January.</p></div>
+      <div class="set"><label for="bgsel">Background</label><select id="bgsel"></select></div>
+      <details class="credit"><summary>Photo and sound credits</summary><div id="credits"></div></details>
     </section>
     <section>
       <h2>Accuracy</h2>
@@ -111,7 +136,8 @@ const here = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const city = tz => tz.split('/').pop().replace(/_/g, ' ');
 const S = {
   zones: [...new Set([here, 'UTC', 'Asia/Tokyo', 'Europe/London', 'America/New_York', 'America/Los_Angeles'])].map(tz => ({name: city(tz), tz})),
-  sel: 0, follow: false, when: 'before', n: 10, mark: true, kind: 'pip', vol: .8, trim: 0, h12: false
+  sel: 0, follow: false, when: 'before', n: 10, mark: true, kind: 'pip', vol: .8, trim: 0, h12: false,
+  gap: '1', bg: 'none', fx: {fireworks: true, confetti: true, cheer: true, clap: true, wish: true, booms: false, horns: false}
 };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -142,7 +168,12 @@ function dayStart(z, d) {
 }
 const before = () => S.when === 'after' ? 0 : S.n;
 const after = () => S.when === 'before' ? 0 : S.n;
-const hold = () => Math.max(after(), 6) * 1000;           // stay on a midnight this long after it passes
+const pace = () => +S.gap;
+const party = e => e.at + after() * pace() * 1000;          // the celebration starts once the last sound's turn is over
+const anyFx = () => Object.values(S.fx).some(Boolean);
+const quarters = () => S.kind === 'sol' && S.when === 'after' && S.gap === '3';
+const isNewYear = e => { const d = new Date(e.at + 36e5 + zoneOffset(e.z, e.at + 36e5)); return d.getUTCMonth() === 0 && d.getUTCDate() === 1 ? d.getUTCFullYear() : 0; };
+const hold = () => (Math.max(after() * pace(), 6) + (anyFx() ? 20 : 0)) * 1000;           // stay on a midnight this long after it passes
 function eventFor(z, t) {
   const d = dayNo(z, t), prev = dayStart(z, d);
   return {z, at: t - prev < hold() ? prev : dayStart(z, d + 1)};
@@ -154,15 +185,35 @@ function currentEvent(t) {
 }
 function strokes(e) {
   const out = [];
-  for (let i = before(); i > 0; i--) out.push({at: e.at - i * 1000});
-  if (after() || S.mark) out.push({at: e.at, top: true});
-  for (let i = 1; i < after(); i++) out.push({at: e.at + i * 1000});
+  if (quarters()) for (let i = 4; i > 0; i--) out.push({at: e.at - i * 4000, quarter: true});
+  for (let i = before(); i > 0; i--) out.push({at: e.at - i * 1000, num: i});
+  if (after() || S.mark) out.push({at: e.at, top: true, num: after() ? 1 : 0});
+  for (let i = 1; i < after(); i++) out.push({at: e.at + i * pace() * 1000, num: i + 1});
   return out;
 }
 
 /* ---------- audio: each sound is placed on the audio hardware clock ---------- */
 let ctx, master, wantSound = false, maps = [], queue = new Map();
-const KINDS = {pip: 'Pips', bell: 'Bell', tick: 'Tick', beep: 'Beep', drum: 'Drum'};
+const KINDS = {crowd: 'Crowd countdown', sol: 'Tower bells', pip: 'Pips', bell: 'Small bell', tick: 'Tick', beep: 'Beep', drum: 'Drum'};
+const FILES = {count: 'count-en.wav', hour: 'bell-hour.wav', quarter: 'bell-quarter.wav', cheer: 'cheer.mp3', clap: 'clap.mp3', booms: 'fireworks.mp3', horns: 'horns.mp3', wish: 'wish-en.mp3', wishEs: 'wish-es.mp3'};
+const bufs = {}, loads = {};
+let fxBus;
+function load(k) {
+  return loads[k] ||= fetch('media/' + FILES[k]).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); })
+    .then(b => ctx.decodeAudioData(b)).then(b => { bufs[k] = b; }).catch(() => { delete loads[k]; });
+}
+function sample(k, t, gain = 1, from = 0, len, bus = master) {
+  const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = bufs[k]; g.gain.value = gain;
+  if (len > 2) { g.gain.setValueAtTime(gain, t + len - 1); g.gain.linearRampToValueAtTime(0, t + len); }
+  s.connect(g).connect(bus); s.start(t, from, len ?? s.buffer.duration); return s;
+}
+const spanish = e => /Madrid|Canary|Ceuta/.test(e.z.tz || '');
+function playParty(e, t) {
+  const out = [], add = (on, k, g, d) => { if (S.fx[on] && bufs[k]) out.push(sample(k, t + d, g, 0, undefined, fxBus)); };
+  if (isNewYear(e)) add('wish', spanish(e) ? 'wishEs' : 'wish', 1, .25);
+  add('cheer', 'cheer', .7, .05); add('clap', 'clap', .5, .3); add('booms', 'booms', .8, .1); add('horns', 'horns', .4, .6);
+  return out;
+}
 function tone(t, o) {
   const osc = ctx.createOscillator(), g = ctx.createGain();
   osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(o.f, t);
@@ -173,7 +224,13 @@ function tone(t, o) {
   osc.connect(g).connect(master); osc.start(t); osc.stop(t + o.d + .02);
   return osc;
 }
-function play(kind, t, top) {
+function play(kind, t, top, num, quarter) {
+  if (quarter) return bufs.quarter ? [sample('quarter', t, .7)] : [];
+  if (kind === 'sol') { if (bufs.hour) return [sample('hour', t, .9)]; kind = 'bell'; }
+  if (kind === 'crowd') {
+    if (num > 0 && num <= 12 && bufs.count) return [sample('count', t, 1, (num - 1) * 1.25, 1.25), tone(t, {f: 1000, d: .06, g: .12, flat: true})];
+    kind = top ? 'drum' : 'pip';
+  }
   if (kind === 'pip') return [tone(t, {f: 1000, d: top ? .5 : .1, g: .6, flat: true})];
   if (kind === 'beep') return [tone(t, {f: top ? 1320 : 880, d: top ? .7 : .12, g: .25, type: 'square', flat: true})];
   if (kind === 'tick') return [tone(t, {f: top ? 2600 : 1900, to: top ? 1300 : 900, d: top ? .12 : .05, g: .9, type: 'triangle'})];
@@ -190,6 +247,7 @@ async function startAudio() {                              // must be called fro
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}   // play even with the silent switch on
     ctx = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
     master = ctx.createGain(); master.gain.value = S.vol; master.connect(ctx.destination);
+    fxBus = ctx.createDynamicsCompressor(); fxBus.connect(master); Object.keys(FILES).forEach(load);
     ctx.onstatechange = () => { maps = []; clearQueue(); showSound(); };
   }
   if (ctx.state !== 'running') try { await ctx.resume(); } catch {}
@@ -207,11 +265,75 @@ function schedule() {
   for (const s of strokes(currentEvent(t))) {
     if (queue.has(s.at) || s.at - t > 2000 || s.at <= t) continue;
     const when = (p + s.at - t + map - lag) / 1000;
-    if (when > ctx.currentTime) queue.set(s.at, play(S.kind, when, s.top));
+    if (when > ctx.currentTime) queue.set(s.at, play(S.kind, when, s.top, s.num, s.quarter));
   }
-  for (const k of queue.keys()) if (t - k > 6000) queue.delete(k);
+  const e = currentEvent(t), at = party(e), k = at + .5;       // .5 keeps it apart from a sound on the same second
+  if (anyFx() && !queue.has(k) && at > t && at - t < 2000) queue.set(k, playParty(e, (p + at - t + map - lag) / 1000));
+  for (const k of queue.keys()) if (t - k > 25000) queue.delete(k);
 }
-function preview() { if (ctx?.state === 'running') play(S.kind, ctx.currentTime + .03, false); }
+async function preview() {
+  if (S.kind === 'crowd') await load('count'); if (S.kind === 'sol') await load('hour');
+  if (ctx?.state === 'running') play(S.kind, ctx.currentTime + .03, false, 3);
+}
+async function previewFx(k) {
+  if (k === 'fireworks' || k === 'confetti') return startShow(3, {[k]: true});
+  await startAudio(); await load(k);
+  if (bufs[k] && ctx.state === 'running') sample(k, ctx.currentTime + .03, .6, 0, Math.min(4, bufs[k].duration), fxBus);
+}
+
+/* ---------- fireworks and confetti ---------- */
+const sky = $('sky'), g2 = sky.getContext('2d'), calm = matchMedia('(prefers-reduced-motion: reduce)');
+let bits = [], show = null, W = 0, H = 0, lastFrame = 0;
+const HUES = ['#ffd166', '#ff7f66', '#7fe0d4', '#fff4d6', '#ff5d8f', '#8ab8ff'];
+const any = a => a[Math.random() * a.length | 0], rnd = (a, b) => a + Math.random() * (b - a);
+function startShow(secs, kinds) {
+  if (calm.matches || !(kinds.fireworks || kinds.confetti)) return;
+  const q = Math.min(devicePixelRatio || 1, 1.5); W = sky.clientWidth; H = sky.clientHeight;
+  sky.width = W * q; sky.height = H * q; g2.setTransform(q, 0, 0, q, 0, 0);
+  const idle = !show; show = {until: performance.now() + secs * 1000, kinds, boom: 0}; if (idle) { lastFrame = performance.now(); requestAnimationFrame(frame); }
+}
+function stopShow() { bits = []; if (show) show.until = 0; }
+function burst() {
+  const x = rnd(.1, .9) * W, y = rnd(.06, .5) * H, c = any(HUES), c2 = any(HUES), v = rnd(130, 270), n = 70;
+  for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd(-.05, .05), k = v * (i % 3 ? rnd(.85, 1) : rnd(.3, .6)); bits.push({x, y, px: x, py: y, vx: Math.cos(a) * k, vy: Math.sin(a) * k, life: rnd(1.1, 1.9), age: 0, c: i % 3 ? c : c2}); }
+}
+function frame(ms) {
+  const dt = Math.min(.05, (ms - lastFrame) / 1000); lastFrame = ms;
+  const on = ms < show.until;
+  if (on && show.kinds.fireworks && ms > show.boom && bits.length < 900) { burst(); show.boom = ms + rnd(180, 620); }
+  if (on && show.kinds.confetti && bits.length < 900) for (let i = 0; i < 3; i++) bits.push({x: rnd(0, W), y: -12, vx: rnd(-30, 30), vy: rnd(90, 190), life: 12, age: 0, c: any(HUES), paper: rnd(5, 10), spin: rnd(2, 8)});
+  g2.clearRect(0, 0, W, H); g2.lineCap = 'round';
+  bits = bits.filter(b => (b.age += dt) < b.life && b.y < H + 20);
+  for (const b of bits) {
+    if (b.paper) {
+      b.x += (b.vx + Math.sin(b.age * 2 + b.spin) * 40) * dt; b.y += b.vy * dt; const k = Math.cos(b.age * b.spin);
+      g2.globalAlpha = 1; g2.fillStyle = b.c; g2.fillRect(b.x, b.y, b.paper, b.paper * .7 * k);
+    } else {
+      const drag = Math.exp(-1.7 * dt); b.vx *= drag; b.vy = b.vy * drag + 70 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+      g2.globalAlpha = Math.max(0, 1 - b.age / b.life); g2.strokeStyle = b.c; g2.lineWidth = 2.4; g2.beginPath(); g2.moveTo(b.x - b.vx * .06, b.y - b.vy * .06); g2.lineTo(b.x, b.y); g2.stroke();
+    }
+  }
+  g2.globalAlpha = 1;
+  if (on || bits.length) requestAnimationFrame(frame); else { g2.clearRect(0, 0, W, H); show = null; }
+}
+
+/* ---------- backgrounds ---------- */
+const SCENES = {
+  ny: {"name": "Times Square", "file": "ny.jpg", "pos": "46% top", "tz": ["America/New_York", "America/Detroit", "America/Toronto"], "title": "Times Square at night, New York City, October 2024 (2)", "link": "https://commons.wikimedia.org/wiki/File:Times_Square_at_night,_New_York_City,_October_2024_(2).jpg", "by": "NevinThompson", "lic": "CC BY-SA 4.0", "licUrl": "https://creativecommons.org/licenses/by-sa/4.0"},
+  madrid: {"name": "Puerta del Sol", "file": "madrid.jpg", "pos": "20% center", "tz": ["Europe/Madrid", "Atlantic/Canary", "Africa/Ceuta"], "title": "Puerta del Sol (Madrid) 13", "link": "https://commons.wikimedia.org/wiki/File:Puerta_del_Sol_(Madrid)_13.jpg", "by": "Clarence Chiang", "lic": "CC BY 2.0", "licUrl": "https://creativecommons.org/licenses/by/2.0"},
+  la: {"name": "Los Angeles skyline", "file": "la.jpg", "pos": "50% center", "tz": ["America/Los_Angeles", "America/Tijuana"], "title": "Los Angeles skyline", "link": "https://commons.wikimedia.org/wiki/File:Los_Angeles_skyline.JPG", "by": "Eino Mustonen", "lic": "CC BY-SA 3.0", "licUrl": "https://creativecommons.org/licenses/by-sa/3.0/"},
+  party: {"name": "Fireworks", "file": "party.jpg", "pos": "center", "title": "Fireworks 5 (5336915646)", "link": "https://commons.wikimedia.org/wiki/File:Fireworks_5_(5336915646).jpg", "by": "Tony Hisgett from Birmingham, UK", "lic": "CC BY 2.0", "licUrl": "https://creativecommons.org/licenses/by/2.0"}
+};
+function sceneFor(z) {
+  if (S.bg !== 'auto') return SCENES[S.bg];
+  return Object.values(SCENES).find(x => x.tz?.includes(z.tz)) || SCENES.party;
+}
+let sceneNow;
+function drawScene(z) {
+  const x = sceneFor(z); if (x === sceneNow) return; sceneNow = x;
+  document.body.classList.toggle('photo', !!x);
+  if (x) { $('scene').style.backgroundImage = `url("media/${x.file}")`; $('scene').style.backgroundPosition = x.pos || 'center'; }
+}
 function showSound() {
   const on = wantSound && ctx?.state === 'running';
   $('sound').textContent = on ? 'Sound is on' : 'Turn on sound';
@@ -284,17 +406,22 @@ function offStr(min) { const a = Math.abs(min); return 'UTC' + (min < 0 ? '−' 
 $('ticks').innerHTML = Array.from({length: 60}, (_, i) => `<line y1="-190" y2="${i % 5 ? -172 : -164}" transform="rotate(${i * 6})"/>`).join('');
 const lines = [...$('ticks').children];
 const put = (el, s) => { if (el.textContent !== s) el.textContent = s; };
-let drawn = '';
+let drawn = '', partied = 0;
 function draw() {
   const t = now(), e = currentEvent(t), left = e.at - t, sec = Math.floor(t / 1000), key = sec + '|' + e.at + '|' + e.z.name;
   if (key !== drawn) {
     drawn = key;
     const past = left <= 0, count = left <= 60000, gone = Math.floor(-left / 1000);
     put($('place'), e.z.name); $('big').classList.toggle('count', count);
-    document.body.classList.toggle('live', past);
+    drawScene(e.z);
+    document.body.classList.toggle('live', past && !sceneNow && !S.fx.fireworks && !S.fx.confetti);
+    const over = t >= party(e) && past, year = over && anyFx() && isNewYear(e);
+    if (over && t - party(e) < 3000 && partied !== e.at) { partied = e.at; startShow(16, S.fx); }
+    $('big').classList.toggle('year', !!year);
     if (count) {
-      put($('big'), String(past ? gone : Math.ceil(left / 1000)));
-      put($('cap'), past ? (after() && gone < after() ? `Sound ${gone + 1} of ${after()}` : dateStr(e.z, t)) : 'seconds to midnight');
+      const k = Math.floor(gone / pace()) + 1;
+      put($('big'), String(year || (!past ? Math.ceil(left / 1000) : !over && S.gap === '3' ? k : gone)));
+      put($('cap'), year ? (spanish(e) ? '¡Feliz Año Nuevo!' : 'Happy New Year!') : !past ? 'seconds to midnight' : !over ? `${S.kind === 'sol' ? 'Bell' : 'Sound'} ${k} of ${after()}` : dateStr(e.z, t));
     } else {
       const s = Math.ceil(left / 1000);
       put($('big'), clockStr(e.z, t)); put($('cap'), `Midnight in ${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`);
@@ -303,7 +430,7 @@ function draw() {
     const s60 = past ? gone : 59 - (Math.ceil(left / 1000) - 1) % 60;
     lines.forEach((l, i) => {
       l.classList.toggle('on', count && !past ? i >= s60 : i <= s60);
-      l.classList.toggle('cue', i >= 60 - before() || i < after() || (i === 0 && S.mark));
+      l.classList.toggle('cue', i >= 60 - before() || (i % pace() === 0 && i < after() * pace()) || (i === 0 && S.mark && !after()));
     });
     rows.forEach(([z, time, sub]) => { put(time, clockStr(z, t)); put(sub, `${offStr(zoneOffset(z, t) / 6e4)}, ${dateStr(z, t)}`); });
     if (rehearsing && -left >= hold() - 1000) stopRehearsal();
@@ -335,13 +462,35 @@ function seg(box, opts, prop, then) {
     b.onclick = async () => { S[prop] = k; changed(); then?.(); }; return b;
   }));
 }
+// One tap sets everything up the way each city does it.
+const CITIES = {
+  'New York': {tz: 'America/New_York', when: 'before', n: 10, mark: true, kind: 'crowd', gap: '1', fx: 'fireworks confetti cheer horns wish'},
+  'Madrid': {tz: 'Europe/Madrid', when: 'after', n: 12, kind: 'sol', gap: '3', fx: 'fireworks confetti cheer clap wish booms'},
+  'Los Angeles': {tz: 'America/Los_Angeles', when: 'before', n: 10, mark: true, kind: 'crowd', gap: '1', fx: 'fireworks cheer clap wish booms'}
+};
+const FX = {fireworks: 'Fireworks', confetti: 'Confetti', cheer: 'Cheers', clap: 'Applause', wish: 'Crowd wish', booms: 'Firework booms', horns: 'Party horns'};
+$('cities').replaceChildren(...Object.entries(CITIES).map(([name, c]) => { const b = el('button', '', name); b.onclick = () => {
+  if (rehearsing) stopRehearsal();
+  const {tz, fx, ...rest} = c; let i = S.zones.findIndex(z => z.tz === tz); if (i < 0) i = S.zones.push({name, tz}) - 1;
+  Object.assign(S, rest, {sel: i, follow: false, bg: 'auto', fx: Object.fromEntries(Object.keys(FX).map(k => [k, fx.split(' ').includes(k)]))}); changed();
+}; return b; }));
+function fxButtons() {
+  $('fx').replaceChildren(...Object.entries(FX).map(([k, label]) => { const b = el('button', '', label); b.setAttribute('aria-pressed', !!S.fx[k]);
+    b.onclick = () => { S.fx[k] = !S.fx[k]; changed(); if (S.fx[k]) previewFx(k); }; return b; }));
+}
+for (const [v, label] of [['none', 'None'], ['auto', 'Match the time zone'], ...Object.entries(SCENES).map(([k, x]) => [k, x.name])]) $('bgsel').add(new Option(label, v));
+$('bgsel').onchange = e => { S.bg = e.target.value; changed(); };
+$('credits').replaceChildren(...Object.values(SCENES).map(x => { const p = el('p'), a = el('a', '', x.title); a.href = x.link; p.append(`${x.name}: `, a, ` by ${x.by}, `, Object.assign(el('a', '', x.lic), {href: x.licUrl}), '. Cropped and resized.'); return p; }), Object.assign(el('p', '', 'Applause: “Clapping hurray” by starlite, public domain, from Wikimedia Commons. All other sounds were made for this app.')));
 function changed() {
+  fxButtons(); $('bgsel').value = S.bg; $('gapRow').hidden = S.when === 'before';
+  seg('gap', {1: 'Every second', 3: 'Every 3 seconds'}, 'gap');
   save(); clearQueue(); drawn = ''; drawZones();
   seg('when', {before: 'Before', after: 'After', both: 'Both'}, 'when');
   seg('kinds', KINDS, 'kind', async () => { await startAudio(); preview(); });
   put($('n'), String(S.n)); document.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === S.n));
-  const a = `23:59:${pad(60 - S.n)} to 23:59:59`, b = `00:00:00 to 00:00:${pad(S.n - 1)}`;
-  put($('explain'), {before: `Sounds from ${a}.`, after: `Sounds from ${b}, starting on midnight.`, both: `Sounds from 23:59:${pad(60 - S.n)} to 00:00:${pad(S.n - 1)}.`}[S.when]);
+  const last = (S.n - 1) * pace(), endAt = `00:${pad(Math.floor(last / 60))}:${pad(last % 60)}`;
+  const a = `23:59:${pad(60 - S.n)} to 23:59:59`, b = `00:00:00 to ${endAt}`;
+  put($('explain'), {before: `Sounds from ${a}.`, after: `Sounds from ${b}, starting on midnight.` + (quarters() ? ' Four double chimes lead in from 23:59:44.' : ''), both: `Sounds from 23:59:${pad(60 - S.n)} to ${endAt}.`}[S.when]);
   $('markRow').hidden = S.when !== 'before'; $('mark').checked = S.mark; $('follow').checked = S.follow; $('h12').checked = S.h12;
   $('vol').value = S.vol; put($('trim'), S.trim + ' ms');
 }
@@ -362,11 +511,12 @@ $('rehearse').onclick = async () => {
   if (rehearsing) return stopRehearsal();
   wantSound = true; awake(); const a = startAudio();
   const t = trueNow(); rehearsing = true; clearQueue();
-  let e = currentEvent(t); if (e.at <= t) e = {z: e.z, at: dayStart(e.z, dayNo(e.z, t) + 1)};
-  shift = e.at - (Math.max(before(), 3) + 3) * 1000 - t;
+  // Rehearse the coming New Year, so the wish and the year are part of it.
+  const z = currentEvent(t).z, y = new Date(t + zoneOffset(z, t)).getUTCFullYear() + 1, eve = dayStart(z, Date.UTC(y, 0, 1) / DAY);
+  shift = eve - (Math.max(before(), quarters() ? 16 : 3) + 3) * 1000 - t; partied = 0;
   $('rehearse').textContent = 'Stop rehearsal'; drawn = ''; await a; showSound();
 };
-function stopRehearsal() { rehearsing = false; shift = 0; clearQueue(); drawn = ''; $('rehearse').textContent = 'Rehearse'; showSound(); }
+function stopRehearsal() { rehearsing = false; shift = 0; clearQueue(); stopShow(); drawn = ''; $('rehearse').textContent = 'Rehearse'; showSound(); }
 
 /* add a zone */
 let all = []; try { all = Intl.supportedValuesOf('timeZone'); } catch { all = S.zones.filter(z => z.tz).map(z => z.tz); }
