@@ -59,7 +59,7 @@ input[type=text],input[type=search],select{width:100%;min-height:46px;font-size:
 @media(prefers-reduced-motion:reduce){body{transition:none}}
 .wrap{position:relative;z-index:2}
 #scene,#sky{position:fixed;inset:0;width:100%;height:100vh;height:100lvh;pointer-events:none}
-#scene{z-index:0;background:var(--bg) center/cover no-repeat;opacity:0;transition:opacity .6s}#scene::after{content:"";position:absolute;inset:0;background:rgba(3,20,26,.2)}
+#scene{z-index:0;background:var(--bg) center 25%/cover no-repeat;opacity:0;transition:opacity .6s}#scene::after{content:"";position:absolute;inset:0;background:rgba(3,20,26,.2)}
 #sky{z-index:1}
 body.photo #scene{opacity:1}
 body.photo .dial::before{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(3,20,26,.68)}
@@ -69,6 +69,9 @@ body.photo .side{background:rgba(5,44,50,.93);border-radius:20px;padding:0 16px 
 @media(max-width:819px) and (min-height:640px){body.photo .face{min-height:calc(100vh - 40px);min-height:calc(100svh - 40px);display:flex;flex-direction:column;justify-content:flex-end}body.photo .dial{margin:0 auto;width:min(100%,46vh)}}
 #big.year{font-size:30cqw}
 .credit{font-size:14px;color:var(--soft)}.credit a{color:inherit}summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+#fold{margin-top:14px}#fold>summary{list-style:none;justify-content:space-between;background:var(--panel);border-radius:12px;padding:8px 16px;min-height:52px;font-size:18px;font-weight:600}
+#fold>summary::-webkit-details-marker{display:none}#fold>summary::after{content:"";width:10px;height:10px;border:solid;border-width:0 2.5px 2.5px 0;transform:translateY(-3px) rotate(45deg)}#fold[open]>summary::after{transform:translateY(3px) rotate(225deg)}
+[data-ap]::after{content:attr(data-ap);font-size:.45em;margin-left:.25em}#big.h12:not(.count){font-size:14.5cqw}
 </style>
 </head>
 <body>
@@ -84,11 +87,6 @@ body.photo .side{background:rgba(5,44,50,.93);border-radius:20px;padding:0 16px 
   </main>
   <div class="side">
     <section>
-      <h2>Celebrate like</h2>
-      <div class="set seg" id="cities"></div>
-      <p class="note">Sets the zone, background, sounds and effects in one tap. Change anything below.</p>
-    </section>
-    <section>
       <div class="head"><h2>Time zones</h2><button id="addBtn" aria-expanded="false">Add zone</button></div>
       <div id="add" hidden>
         <label for="q">Find a city or region</label><input id="q" type="search" autocomplete="off" placeholder="Madrid, Tokyo, Denver">
@@ -101,6 +99,13 @@ body.photo .side{background:rgba(5,44,50,.93);border-radius:20px;padding:0 16px 
       </div>
       <div id="zones"></div>
       <label class="check"><input type="checkbox" id="follow">Always follow whichever zone reaches midnight next</label>
+      <label class="check"><input type="checkbox" id="h12">12-hour clock</label>
+    </section>
+    <details id="fold"><summary>Countdown and celebration</summary>
+    <section>
+      <h2>Celebrate like</h2>
+      <div class="set seg" id="cities"></div>
+      <p class="note">Sets the zone, background, sounds and effects in one tap. Change anything below.</p>
     </section>
     <section>
       <h2>Countdown sounds</h2>
@@ -122,12 +127,13 @@ body.photo .side{background:rgba(5,44,50,.93);border-radius:20px;padding:0 16px 
       <p id="clock"></p>
       <button id="check">Check clock now</button>
       <div class="set"><span>Speaker delay correction</span><div class="step"><button id="tl" aria-label="Less correction">−</button><span class="num" id="trim" style="width:4.2em"></span><button id="tm" aria-label="More correction">+</button></div><p class="note">Plays sounds earlier by this much. Leave at 0 for the phone speaker. Bluetooth speakers often need 150 to 300 ms.</p></div>
-      <label class="check"><input type="checkbox" id="h12">12-hour clock</label>
     </section>
+    </details>
   </div>
 </div>
 <script>
 {
+const pad = n => String(n).padStart(2, '0');
 const $ = id => document.getElementById(id);
 const DAY = 864e5, KEY = 'midnight-clock-v1';
 
@@ -135,11 +141,22 @@ const DAY = 864e5, KEY = 'midnight-clock-v1';
 const here = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const city = tz => tz.split('/').pop().replace(/_/g, ' ');
 const S = {
-  zones: [...new Set([here, 'UTC', 'Asia/Tokyo', 'Europe/London', 'America/New_York', 'America/Los_Angeles'])].map(tz => ({name: city(tz), tz})),
-  sel: 0, follow: false, when: 'before', n: 10, mark: true, kind: 'pip', vol: .8, trim: 0, h12: false,
+  zones: [...new Set([here, 'UTC', 'Asia/Bangkok', 'Europe/London', 'Europe/Madrid', 'America/New_York', 'America/Los_Angeles'])].map(tz => ({name: city(tz), tz})),
+  sel: 0, follow: false, when: 'before', n: 10, mark: true, kind: 'pip', vol: .8, trim: 0, h12: false, open: false,
   gap: '1', bg: 'none', fx: {fireworks: true, confetti: true, cheer: true, clap: true, wish: true, booms: false, horns: false}
 };
-try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+try {
+  const old = JSON.parse(localStorage.getItem(KEY));
+  if (old) {
+    Object.assign(S, old);
+    if (!old.v) {                                            // saved before the default list changed: bring it up to date once
+      const i = S.zones.findIndex(z => z.tz === 'Asia/Tokyo'), has = tz => S.zones.some(z => z.tz === tz);
+      if (i >= 0 && here !== 'Asia/Tokyo' && !has('Asia/Bangkok')) S.zones[i] = {name: 'Bangkok', tz: 'Asia/Bangkok'};
+      if (!has('Europe/Madrid')) S.zones.push({name: 'Madrid', tz: 'Europe/Madrid'});
+    }
+  }
+} catch {}
+S.v = 2;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 
 /* ---------- time: device clock + measured correction + rehearsal shift ---------- */
@@ -318,22 +335,32 @@ function frame(ms) {
 }
 
 /* ---------- backgrounds ---------- */
+// Pictures live in backgrounds/ and are found by name: UTC+01-Berlin.jpg, then UTC+01.jpg, then default.jpg.
+// The offset is the zone's offset on 1 January, so summer time never changes the picture. See backgrounds/README.md.
 const SCENES = {
-  ny: {"name": "Times Square", "file": "ny.jpg", "pos": "46% top", "tz": ["America/New_York", "America/Detroit", "America/Toronto"], "title": "Times Square at night, New York City, October 2024 (2)", "link": "https://commons.wikimedia.org/wiki/File:Times_Square_at_night,_New_York_City,_October_2024_(2).jpg", "by": "NevinThompson", "lic": "CC BY-SA 4.0", "licUrl": "https://creativecommons.org/licenses/by-sa/4.0"},
-  madrid: {"name": "Puerta del Sol", "file": "madrid.jpg", "pos": "20% center", "tz": ["Europe/Madrid", "Atlantic/Canary", "Africa/Ceuta"], "title": "Puerta del Sol (Madrid) 13", "link": "https://commons.wikimedia.org/wiki/File:Puerta_del_Sol_(Madrid)_13.jpg", "by": "Clarence Chiang", "lic": "CC BY 2.0", "licUrl": "https://creativecommons.org/licenses/by/2.0"},
-  la: {"name": "Los Angeles skyline", "file": "la.jpg", "pos": "50% center", "tz": ["America/Los_Angeles", "America/Tijuana"], "title": "Los Angeles skyline", "link": "https://commons.wikimedia.org/wiki/File:Los_Angeles_skyline.JPG", "by": "Eino Mustonen", "lic": "CC BY-SA 3.0", "licUrl": "https://creativecommons.org/licenses/by-sa/3.0/"},
-  party: {"name": "Fireworks", "file": "party.jpg", "pos": "center", "title": "Fireworks 5 (5336915646)", "link": "https://commons.wikimedia.org/wiki/File:Fireworks_5_(5336915646).jpg", "by": "Tony Hisgett from Birmingham, UK", "lic": "CC BY 2.0", "licUrl": "https://creativecommons.org/licenses/by/2.0"}
+  ny: {"name": "Times Square", "file": "UTC-05.jpg", "title": "Times Square at night, New York City, October 2024 (2)", "link": "https://commons.wikimedia.org/wiki/File:Times_Square_at_night,_New_York_City,_October_2024_(2).jpg", "by": "NevinThompson", "lic": "CC BY-SA 4.0", "licUrl": "https://creativecommons.org/licenses/by-sa/4.0"},
+  madrid: {"name": "Puerta del Sol", "file": "UTC+01.jpg", "title": "Puerta del Sol (Madrid) 13", "link": "https://commons.wikimedia.org/wiki/File:Puerta_del_Sol_(Madrid)_13.jpg", "by": "Clarence Chiang", "lic": "CC BY 2.0", "licUrl": "https://creativecommons.org/licenses/by/2.0"},
+  la: {"name": "Los Angeles skyline", "file": "UTC-08.jpg", "title": "Los Angeles skyline", "link": "https://commons.wikimedia.org/wiki/File:Los_Angeles_skyline.JPG", "by": "Eino Mustonen", "lic": "CC BY-SA 3.0", "licUrl": "https://creativecommons.org/licenses/by-sa/3.0/"},
+  party: {"name": "Fireworks", "file": "default.jpg", "title": "Fireworks 5 (5336915646)", "link": "https://commons.wikimedia.org/wiki/File:Fireworks_5_(5336915646).jpg", "by": "Tony Hisgett from Birmingham, UK", "lic": "CC BY 2.0", "licUrl": "https://creativecommons.org/licenses/by/2.0"}
 };
-function sceneFor(z) {
-  if (S.bg !== 'auto') return SCENES[S.bg];
-  return Object.values(SCENES).find(x => x.tz?.includes(z.tz)) || SCENES.party;
+function offName(min) { const a = Math.abs(min); return 'UTC' + (min < 0 ? '-' : '+') + pad(Math.floor(a / 60)) + (a % 60 ? pad(a % 60) : ''); }
+function pictures(z) {
+  const y = new Date(now() + zoneOffset(z, now())).getUTCFullYear() + 1, o = offName(zoneOffset(z, Date.UTC(y, 0, 1)) / 6e4);
+  const place = (z.tz ? city(z.tz) : z.name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return [place && `${o}-${place}.jpg`, `${o}.jpg`, 'default.jpg'].filter(Boolean);
 }
-let sceneNow;
-function drawScene(z) {
-  const x = sceneFor(z); if (x === sceneNow) return; sceneNow = x;
-  document.body.classList.toggle('photo', !!x);
-  if (x) { $('scene').style.backgroundImage = `url("media/${x.file}")`; $('scene').style.backgroundPosition = x.pos || 'center'; }
+const found = {};
+const exists = f => found[f] ||= new Promise(done => { const i = new Image(); i.onload = () => done(true); i.onerror = () => { delete found[f]; done(false); }; i.src = 'backgrounds/' + encodeURIComponent(f); });
+let sceneNow = '';
+async function drawScene(z) {
+  const key = S.bg === 'none' ? '' : S.bg === 'auto' ? 'auto' + JSON.stringify(z) : S.bg; if (key === sceneNow) return; sceneNow = key;
+  document.body.classList.toggle('photo', !!key); if (!key) return;
+  for (const f of S.bg === 'auto' ? pictures(z) : [SCENES[S.bg]?.file || 'default.jpg']) {
+    const ok = await exists(f); if (key !== sceneNow) return;
+    if (ok) { $('scene').style.backgroundImage = `url("backgrounds/${encodeURIComponent(f)}")`; return; }
+  }
 }
+
 function showSound() {
   const on = wantSound && ctx?.state === 'running';
   $('sound').textContent = on ? 'Sound is on' : 'Turn on sound';
@@ -394,11 +421,11 @@ async function checkClock() {
 function setOffset(v) { if (v !== offset) { offset = v; clearQueue(); } }
 
 /* ---------- drawing ---------- */
-const pad = n => String(n).padStart(2, '0');
-function clockStr(z, t, secs = true) {
+function putClock(node, z, t) {
   const d = new Date(t + zoneOffset(z, t)); let h = d.getUTCHours(), tail = '';
-  if (S.h12) { tail = h < 12 ? ' am' : ' pm'; h = h % 12 || 12; }
-  return (S.h12 ? h : pad(h)) + ':' + pad(d.getUTCMinutes()) + (secs ? ':' + pad(d.getUTCSeconds()) : '') + tail;
+  if (S.h12) { tail = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; }
+  put(node, (S.h12 ? h : pad(h)) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds()));
+  tail ? node.dataset.ap = tail : delete node.dataset.ap;
 }
 const dateFmt = new Intl.DateTimeFormat(undefined, {timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short'});
 const dateStr = (z, t) => dateFmt.format(t + zoneOffset(z, t));
@@ -418,13 +445,15 @@ function draw() {
     const over = t >= party(e) && past, year = over && anyFx() && isNewYear(e);
     if (over && t - party(e) < 3000 && partied !== e.at) { partied = e.at; startShow(16, S.fx); }
     $('big').classList.toggle('year', !!year);
+    $('big').classList.toggle('h12', S.h12);
     if (count) {
+      delete $('big').dataset.ap;
       const k = Math.floor(gone / pace()) + 1;
       put($('big'), String(year || (!past ? Math.ceil(left / 1000) : !over && S.gap === '3' ? k : gone)));
       put($('cap'), year ? (spanish(e) ? '¡Feliz Año Nuevo!' : 'Happy New Year!') : !past ? 'seconds to midnight' : !over ? `${S.kind === 'sol' ? 'Bell' : 'Sound'} ${k} of ${after()}` : dateStr(e.z, t));
     } else {
       const s = Math.ceil(left / 1000);
-      put($('big'), clockStr(e.z, t)); put($('cap'), `Midnight in ${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`);
+      putClock($('big'), e.z, t); put($('cap'), `Midnight in ${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`);
     }
     // Last minute: ticks go out one by one. Otherwise they fill with the current second.
     const s60 = past ? gone : 59 - (Math.ceil(left / 1000) - 1) % 60;
@@ -432,7 +461,7 @@ function draw() {
       l.classList.toggle('on', count && !past ? i >= s60 : i <= s60);
       l.classList.toggle('cue', i >= 60 - before() || (i % pace() === 0 && i < after() * pace()) || (i === 0 && S.mark && !after()));
     });
-    rows.forEach(([z, time, sub]) => { put(time, clockStr(z, t)); put(sub, `${offStr(zoneOffset(z, t) / 6e4)}, ${dateStr(z, t)}`); });
+    rows.forEach(([z, time, sub]) => { putClock(time, z, t); put(sub, `${offStr(zoneOffset(z, t) / 6e4)}, ${dateStr(z, t)}`); });
     if (rehearsing && -left >= hold() - 1000) stopRehearsal();
   }
   requestAnimationFrame(draw);
@@ -480,7 +509,7 @@ function fxButtons() {
 }
 for (const [v, label] of [['none', 'None'], ['auto', 'Match the time zone'], ...Object.entries(SCENES).map(([k, x]) => [k, x.name])]) $('bgsel').add(new Option(label, v));
 $('bgsel').onchange = e => { S.bg = e.target.value; changed(); };
-$('credits').replaceChildren(...Object.values(SCENES).map(x => { const p = el('p'), a = el('a', '', x.title); a.href = x.link; p.append(`${x.name}: `, a, ` by ${x.by}, `, Object.assign(el('a', '', x.lic), {href: x.licUrl}), '. Cropped and resized.'); return p; }), Object.assign(el('p', '', 'Applause: “Clapping hurray” by starlite, public domain, from Wikimedia Commons. All other sounds were made for this app.')));
+$('credits').replaceChildren(...Object.values(SCENES).map(x => { const p = el('p'), a = el('a', '', x.title); a.href = x.link; p.append(`${x.name}: `, a, ` by ${x.by}, `, Object.assign(el('a', '', x.lic), {href: x.licUrl}), '. Cropped and resized.'); return p; }), Object.assign(el('p', '', 'Applause and cheers: “Clapping hurray” by starlite, public domain, from Wikimedia Commons. All other sounds were made for this app.')));
 function changed() {
   fxButtons(); $('bgsel').value = S.bg; $('gapRow').hidden = S.when === 'before';
   seg('gap', {1: 'Every second', 3: 'Every 3 seconds'}, 'gap');
@@ -491,7 +520,7 @@ function changed() {
   const last = (S.n - 1) * pace(), endAt = `00:${pad(Math.floor(last / 60))}:${pad(last % 60)}`;
   const a = `23:59:${pad(60 - S.n)} to 23:59:59`, b = `00:00:00 to ${endAt}`;
   put($('explain'), {before: `Sounds from ${a}.`, after: `Sounds from ${b}, starting on midnight.` + (quarters() ? ' Four double chimes lead in from 23:59:44.' : ''), both: `Sounds from 23:59:${pad(60 - S.n)} to ${endAt}.`}[S.when]);
-  $('markRow').hidden = S.when !== 'before'; $('mark').checked = S.mark; $('follow').checked = S.follow; $('h12').checked = S.h12;
+  $('markRow').hidden = S.when !== 'before'; $('mark').checked = S.mark; $('follow').checked = S.follow; $('h12').checked = S.h12; $('fold').open = S.open;
   $('vol').value = S.vol; put($('trim'), S.trim + ' ms');
 }
 const setN = n => { S.n = Math.min(59, Math.max(1, n)); changed(); };
@@ -503,6 +532,7 @@ $('vol').onchange = async () => { await startAudio(); preview(); };
 $('tl').onclick = () => { S.trim = Math.max(-100, S.trim - 10); changed(); };
 $('tm').onclick = () => { S.trim = Math.min(600, S.trim + 10); changed(); };
 $('check').onclick = checkClock;
+$('fold').ontoggle = () => { S.open = $('fold').open; save(); };
 $('sound').onclick = async () => {
   if (wantSound && ctx?.state === 'running') { wantSound = false; clearQueue(); showSound(); return; }
   wantSound = true; awake(); await startAudio(); preview();

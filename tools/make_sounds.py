@@ -1,4 +1,4 @@
-"""Generates the sounds in media/, except clap.mp3 (see the README). Needs: pip install kokoro-onnx soundfile scipy, ffmpeg, and the two
+"""Generates the sounds in media/, except cheer.mp3 and clap.mp3, which are recordings (see the README). Needs: pip install kokoro-onnx soundfile scipy, ffmpeg, and the two
 Kokoro v1.0 model files (Apache-2.0). Usage: python make_sounds.py kokoro.onnx voices.bin ../media"""
 import subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -36,11 +36,11 @@ def say(voice, text, lang):
     x, sr = tts.create(text, voice=voice, speed=1.0, lang=lang)
     x = np.asarray(x, float); loud = np.abs(x) > .06 * np.abs(x).max(); i = np.argmax(loud); j = len(x) - np.argmax(loud[::-1])
     return norm(x[max(0, i - 60):j + 600])
-def crowd(text, lang, speakers, people, secs, spread=.045, pitch=(1.0, 1.22), stretch=1.):
+def crowd(text, lang, speakers, people, secs, spread=.045, pitch=(1.0, 1.22)):
     base = [say(v, text, lang) for v in speakers]
     y = np.zeros(int(secs * SR))
     for k in range(people):
-        x = base[k % len(base)]; f = rng.uniform(*pitch) / stretch
+        x = base[k % len(base)]; f = rng.uniform(*pitch)          # never below 1: slowed voices sound eerie
         x = resample(x, int(len(x) / f))
         x = np.tanh(2.2 * band(x, 220, 6500))                       # shouted: brighter and driven
         put(y, x, 0 if k < 3 else abs(rng.normal(0, spread)), 1 if k < 6 else rng.uniform(.25, .8))
@@ -53,17 +53,6 @@ for i, w in enumerate(WORDS):
     x = space(crowd(w.capitalize() + "!", "en-us", EN, 44, SLOT), .7, .5)
     put(sheet, fade(norm(x, .85), 0, .12), i * SLOT)
 sf.write(out / "count-en.wav", sheet, SR, subtype="PCM_16")
-
-def cheers(secs):
-    y = np.zeros(int(secs * SR))
-    calls = [say(v, t, "en-us") for v in EN for t in ("Wooo!", "Yeaaah!", "Hooray!")]
-    for _ in range(170):
-        x = calls[rng.integers(len(calls))]; f = rng.uniform(.55, 1.15)
-        x = np.tanh(2.6 * band(resample(x, int(len(x) / f)), 280, 6000))
-        put(y, x, min(rng.exponential(2.2) if rng.random() < .6 else rng.uniform(0, secs - 1), secs - .3), rng.uniform(.15, .8))
-    n = len(y); roar = band(rng.standard_normal(n), 350, 1500) + .5 * band(rng.standard_normal(n), 1500, 3500)
-    slow = np.interp(np.arange(n), np.linspace(0, n, 40), rng.uniform(.7, 1.1, 40))
-    return norm(y) + .22 * norm(roar) * slow
 
 def fireworks(secs):
     y = np.zeros(int(secs * SR)); t = .15
@@ -104,8 +93,7 @@ sf.write(out / "bell-hour.wav", bell(330, 5), SR, subtype="PCM_16")
 q = np.zeros(int(3.2 * SR)); put(q, bell(523, 3.2), 0); put(q, bell(415, 2.7), .5)
 sf.write(out / "bell-quarter.wav", norm(fade(q, 0, .8)), SR, subtype="PCM_16")
 L = 16
-mp3("cheer.mp3", fade(norm(np.tanh(1.5 * space(cheers(L), .9, .5))), .04, 6))
 mp3("fireworks.mp3", fade(norm(np.tanh(1.3 * norm(fireworks(L)))), 0, 4))
 mp3("horns.mp3", fade(norm(horns(9)), .02, 2.5))
-mp3("wish-en.mp3", fade(norm(space(crowd("Happy New Year!", "en-us", EN, 50, 3.2, .09, stretch=1.15), .9, .5)), 0, .5))
-mp3("wish-es.mp3", fade(norm(space(crowd("¡Feliz Año Nuevo!", "es", ES, 50, 3.4, .09, stretch=1.15), .9, .5)), 0, .5))
+mp3("wish-en.mp3", fade(norm(space(crowd("Happy New Year!", "en-us", EN, 50, 3.2, .09, pitch=(1.0, 1.25)), .6, .3)), 0, .5))
+mp3("wish-es.mp3", fade(norm(space(crowd("¡Feliz Año Nuevo!", "es", ES, 50, 3.4, .09, pitch=(1.0, 1.25)), .6, .3)), 0, .5))
